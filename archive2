@@ -1,0 +1,396 @@
+-- Services
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+-- Local player
+local lp = Players.LocalPlayer
+assert(lp, "this script must be run from a localscript.")
+
+-- Wait for PlayerGui
+local pGui = lp:WaitForChild("PlayerGui")
+
+-- Clean old duplicate instances to prevent overlay bugs
+if pGui:FindFirstChild("WoFLimbRemover") then
+pGui.WoFLimbRemover:Destroy()
+end
+
+-- ScreenGui
+local sgui = Instance.new("ScreenGui")
+sgui.Name = "WoFLimbRemover"
+sgui.ResetOnSpawn = false
+sgui.IgnoreGuiInset = true
+sgui.DisplayOrder = 999999
+sgui.Enabled = true
+sgui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+sgui.Parent = pGui
+
+local TARGET_ZINDEX = 9999
+
+-- Main frame
+local frame = Instance.new("Frame")
+frame.Name = "MainFrame"
+frame.Size = UDim2.fromOffset(260, 360)
+frame.Position = UDim2.new(0.1, 0, 0.25, 0)
+frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+frame.BorderSizePixel = 0
+frame.Visible = true
+frame.Active = true
+frame.ZIndex = TARGET_ZINDEX
+frame.Parent = sgui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 8)
+corner.Parent = frame
+
+-- Touch-optimized Dragging Engine for Delta Mobile Input
+local isDragging, inputData, startInput, framePos
+local function moveFrame(input)
+local change = input.Position - startInput
+frame.Position = UDim2.new(framePos.X.Scale, framePos.X.Offset + change.X, framePos.Y.Scale, framePos.Y.Offset + change.Y)
+end
+
+frame.InputBegan:Connect(function(input)
+if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+isDragging = true startInput = input.Position framePos = frame.Position
+input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then isDragging = false end end)
+end
+end)
+frame.InputChanged:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then inputData = input end end)
+UserInputService.InputChanged:Connect(function(input) if input == inputData and isDragging then moveFrame(input) end end)
+
+
+
+-- Title Header Banner
+local header = Instance.new("Frame")
+header.Name = "HeaderBar"
+header.Size = UDim2.new(1, 0, 0, 35)
+header.BackgroundColor3 = Color3.fromRGB(40, 40, 45)
+header.ZIndex = TARGET_ZINDEX
+header.Parent = frame
+
+local hr = Instance.new("UICorner")
+hr.CornerRadius = UDim.new(0, 8)
+hr.Parent = header
+
+-- Model Target Toggle Button
+local modeButton = Instance.new("TextButton")
+modeButton.Name = "TargetToggle"
+modeButton.Size = UDim2.new(0, 45, 0, 24)
+modeButton.Position = UDim2.new(0, 6, 0, 5)
+modeButton.BackgroundColor3 = Color3.fromRGB(0, 100, 140)
+modeButton.Text = "normal"
+modeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+modeButton.Font = Enum.Font.SourceSansBold
+modeButton.TextSize = 11
+modeButton.ZIndex = TARGET_ZINDEX + 2
+modeButton.Parent = header
+local br = Instance.new("UICorner")
+br.CornerRadius = UDim.new(0, 4)
+br.Parent = modeButton
+
+-- Dynamic Selection Memory
+local currentTargetMode = "Normal"
+modeButton.MouseButton1Click:Connect(function()
+if currentTargetMode == "Normal" then
+currentTargetMode = "Lobby"
+modeButton.BackgroundColor3 = Color3.fromRGB(150, 85, 0)
+modeButton.Text = "lobby"
+else
+currentTargetMode = "Normal"
+modeButton.BackgroundColor3 = Color3.fromRGB(0, 100, 140)
+modeButton.Text = "normal"
+end
+end)
+
+local labelText = Instance.new("TextLabel")
+labelText.Name = "TitleText"
+labelText.Size = UDim2.new(0, 115, 1, 0)
+labelText.Position = UDim2.new(0.5, -52, 0, 0)
+labelText.Text = "WOF Limb Remover!"
+labelText.TextColor3 = Color3.fromRGB(255, 255, 255)
+labelText.BackgroundTransparency = 1
+labelText.Font = Enum.Font.SourceSansBold
+labelText.TextSize = 13
+labelText.TextXAlignment = Enum.TextXAlignment.Center
+labelText.ZIndex = TARGET_ZINDEX + 1
+labelText.Parent = header
+
+-- Flanking Header Icons
+local img1 = Instance.new("ImageLabel")
+img1.Size = UDim2.new(0, 16, 0, 16)
+img1.Position = UDim2.new(0.5, -74, 0, 9)
+img1.BackgroundTransparency = 1
+img1.Image = "rbxassetid://82375098556395"
+img1.ZIndex = TARGET_ZINDEX + 1
+img1.Parent = header
+
+local img2 = Instance.new("ImageLabel")
+img2.Size = UDim2.new(0, 16, 0, 16)
+img2.Position = UDim2.new(0.5, 68, 0, 9)
+img2.BackgroundTransparency = 1
+img2.Image = "rbxassetid://139942439020596"
+img2.ZIndex = TARGET_ZINDEX + 1
+img2.Parent = header
+
+-- Minimize Button Control
+local minButton = Instance.new("TextButton")
+minButton.Name = "MinimizeButton"
+minButton.Size = UDim2.new(0, 30, 0, 30)
+minButton.Position = UDim2.new(1, -35, 0, 2)
+minButton.BackgroundColor3 = Color3.fromRGB(55, 55, 60)
+minButton.Text = "_"
+minButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+minButton.Font = Enum.Font.SourceSansBold
+minButton.TextSize = 14
+minButton.ZIndex = TARGET_ZINDEX + 2
+minButton.Parent = frame
+local mr = Instance.new("UICorner")
+mr.CornerRadius = UDim.new(0, 6)
+mr.Parent = minButton
+
+-- Search Bar Input Field
+local box = Instance.new("TextBox")
+box.Name = "SearchBar"
+box.Size = UDim2.new(1, -16, 0, 28)
+box.Position = UDim2.new(0, 8, 0, 42)
+box.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
+box.PlaceholderText = "search limbs..."
+box.Text = ""
+box.TextColor3 = Color3.fromRGB(255, 255, 255)
+box.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
+box.Font = Enum.Font.SourceSans
+box.TextSize = 13
+box.ZIndex = TARGET_ZINDEX
+box.Parent = frame
+local sr = Instance.new("UICorner")
+sr.CornerRadius = UDim.new(0, 4)
+sr.Parent = box
+
+-- Scrolling Panel viewport
+local view = Instance.new("ScrollingFrame")
+view.Name = "LimbListContainer"
+view.Size = UDim2.new(1, -16, 1, -182)
+view.Position = UDim2.new(0, 8, 0, 76)
+view.BackgroundTransparency = 1
+view.ScrollBarThickness = 4
+view.ZIndex = TARGET_ZINDEX
+view.Parent = frame
+
+local list = Instance.new("UIListLayout")
+list.Padding = UDim.new(0, 4)
+list.Parent = view
+
+
+
+-- Bottom Content Action Container Area
+local bottom = Instance.new("Frame")
+bottom.Name = "FooterBar"
+bottom.Size = UDim2.new(1, -16, 0, 88)
+bottom.Position = UDim2.new(0, 8, 1, -96)
+bottom.BackgroundTransparency = 1
+bottom.ZIndex = target_zindex
+bottom.Parent = frame
+
+local button1 = Instance.new("TextButton")
+button1.Name = "PurgeTagButton"
+button1.Size = UDim2.new(0.48, 0, 0, 30)
+button1.Position = UDim2.new(0, 0, 0, 0)
+button1.BackgroundColor3 = Color3.fromRGB(140, 35, 35)
+button1.Text = "purge name tag"
+button1.TextColor3 = Color3.fromRGB(255, 255, 255)
+button1.Font = Enum.Font.SourceSansBold
+button1.TextSize = 11
+button1.ZIndex = target_zindex
+button1.Parent = bottom
+Instance.new("UICorner", button1).CornerRadius = UDim.new(0, 4)
+
+local button2 = Instance.new("TextButton")
+button2.Name = "ScanButton"
+button2.Size = UDim2.new(0.48, 0, 0, 30)
+button2.Position = UDim2.new(0.52, 0, 0, 0)
+button2.BackgroundColor3 = Color3.fromRGB(0, 130, 85)
+button2.Text = "scan character"
+button2.TextColor3 = Color3.fromRGB(255, 255, 255)
+button2.Font = Enum.Font.SourceSansBold
+button2.TextSize = 11
+button2.ZIndex = target_zindex
+button2.Parent = bottom
+local rr = Instance.new("UICorner")
+rr.CornerRadius = UDim.new(0, 6)
+rr.Parent = button2
+
+-- Global Visual Reset Button
+local resetButton = Instance.new("TextButton")
+resetButton.Name = "ResetVisibilityButton"
+resetButton.Size = UDim2.new(1, 0, 0, 30)
+resetButton.Position = UDim2.new(0, 0, 0, 34)
+resetButton.BackgroundColor3 = Color3.fromRGB(50, 70, 90)
+resetButton.Text = "reset visibility"
+resetButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+resetButton.Font = Enum.Font.SourceSansBold
+resetButton.TextSize = 11
+resetButton.ZIndex = target_zindex
+resetButton.Parent = bottom
+Instance.new("UICorner", resetButton).CornerRadius = UDim.new(0, 4)
+
+local credit = Instance.new("TextLabel")
+credit.Name = "Credits"
+credit.Size = UDim2.new(1, 0, 0, 16)
+credit.Position = UDim2.new(0, 0, 1, -18)
+credit.BackgroundTransparency = 1
+credit.Text = "made by dreamcastingg"
+credit.TextColor3 = Color3.fromRGB(255, 255, 255)
+credit.TextTransparency = 0.5
+credit.Font = Enum.Font.SourceSansItalic
+credit.TextSize = 11
+credit.ZIndex = target_zindex
+credit.Parent = bottom
+
+-- Minimize/Maximize Switch Engine
+local isMinimized = false
+minButton.MouseButton1Click:Connect(function()
+isMinimized = not isMinimized
+if isMinimized then
+view.Visible = false box.Visible = false bottom.Visible = false
+frame.Size = UDim2.new(0, 260, 0, 35) minButton.Text = "+"
+else
+frame.Size = UDim2.new(0, 260, 0, 360)
+view.Visible = true box.Visible = true bottom.Visible = true minButton.Text = "_"
+end
+end)
+
+-- Target Resolution Engine (STRICT REFACTOR: Isolated to ONLY grab your personal character model)
+local function checkTarget()
+if currentTargetMode == "Lobby" then
+local folder1 = Workspace:FindFirstChild("Lobby")
+if folder1 then
+for _, item in ipairs(folder1:GetChildren()) do
+if item.Name == lp.Name or item:FindFirstChild("Humanoid") then return item end
+end
+end
+end
+return lp.Character
+end
+
+button1.MouseButton1Click:Connect(function()
+local target = checkTarget() if not target then return end
+for _, item in ipairs(target:GetDescendants()) do
+if item:IsA("BillboardGui") then item:Destroy() end
+end
+end)
+
+-- Table map for transparency state tracking
+local visibilityMap = {}
+
+resetButton.MouseButton1Click:Connect(function()
+local target = checkTarget() if not target then return end
+for name, originalTransparency in pairs(visibilityMap) do
+for _, obj in ipairs(target:GetDescendants()) do
+if (obj:IsA("MeshPart") or obj:IsA("Part")) and obj.Name == name and not obj:FindFirstAncestor("Accessories") then
+obj.Transparency = originalTransparency
+end
+end
+end
+visibilityMap = {}
+for _, child in ipairs(view:GetChildren()) do
+if child:IsA("TextButton") then child.BackgroundColor3 = Color3.fromRGB(45, 45, 50) end
+end
+print("reset character limb visibility maps smoothly.")
+end)
+
+-- Toggle handling
+local function changeState(name, element)
+local target = checkTarget() if not target then return end
+if visibilityMap[name] then
+for _, obj in ipairs(target:GetDescendants()) do
+if (obj:IsA("MeshPart") or obj:IsA("Part")) and obj.Name == name and not obj:FindFirstAncestor("Accessories") then
+obj.Transparency = visibilityMap[name]
+end
+end
+visibilityMap[name] = nil
+element.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
+else
+local sample = nil
+for _, obj in ipairs(target:GetDescendants()) do
+if (obj:IsA("MeshPart") or obj:IsA("Part")) and obj.Name == name and not obj:FindFirstAncestor("Accessories") then
+if not sample then sample = obj end
+end
+end
+if not sample then return end
+visibilityMap[name] = sample.Transparency
+for _, obj in ipairs(target:GetDescendants()) do
+if (obj:IsA("MeshPart") or obj:IsA("Part")) and obj.Name == name and not obj:FindFirstAncestor("Accessories") then
+obj.Transparency = 1
+end
+end
+element.BackgroundColor3 = Color3.fromRGB(0, 100, 45)
+end
+end
+
+-- Grid List Constructor
+local function buildList()
+box.Text = "" -- Automatically clear text inside search box when scanning again
+for _, child in ipairs(view:GetChildren()) do if child:IsA("TextButton") then child:Destroy() end end
+local target = checkTarget() if not target then return end
+local count = 0 local filteredChecklist = {}
+for _, v in ipairs(target:GetDescendants()) do
+if (v:IsA("MeshPart") or v:IsA("Part")) and not filteredChecklist[v.Name] and v.Name ~= "HumanoidRootPart" and not v:FindFirstAncestor("Accessories") then
+filteredChecklist[v.Name] = true count = count + 1
+local button = Instance.new("TextButton", view)
+button.Size = UDim2.new(1, -8, 0, 28)
+button.BackgroundColor3 = visibilityMap[v.Name] and Color3.fromRGB(0, 100, 45) or Color3.fromRGB(45, 45, 50)
+button.Text = " " .. v.Name button.TextColor3 = Color3.fromRGB(230, 230, 230)
+button.Font = Enum.Font.SourceSans button.TextSize = 13
+button.TextXAlignment = Enum.TextXAlignment.Left button.ZIndex = TARGET_ZINDEX
+Instance.new("UICorner", button).CornerRadius = UDim.new(0, 4)
+
+local iconbg = Instance.new("Frame")
+iconbg.Name = "IconBackground"
+iconbg.Size = UDim2.fromOffset(20, 20)
+iconbg.Position = UDim2.new(1, -26, 0, 4)
+iconbg.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+iconbg.BorderSizePixel = 0 iconbg.ZIndex = TARGET_ZINDEX + 1
+iconbg.Parent = button
+Instance.new("UICorner", iconbg).CornerRadius = UDim.new(0, 4)
+
+local icon = Instance.new("ImageLabel")
+icon.Size = UDim2.fromOffset(14, 14)
+icon.Position = UDim2.new(0.5, -7, 0.5, -7)
+icon.BackgroundTransparency = 1
+
+-- SCANNING REVERSION FILTERS: Reverted to keyword-based checks for Head, Leg, Torso, while adding custom support for special elements
+local lowerName = string.lower(v.Name)
+if lowerName == "head" or lowerName == "humanoidrootpart" or string.find(lowerName, "torso") or string.find(lowerName, "root") or string.find(lowerName, "neck") or string.find(lowerName, "leg") or string.find(lowerName, "foot") or string.find(lowerName, "thigh") or string.find(lowerName, "membrane") or string.find(lowerName, "gums") then
+icon.Image = "rbxassetid://70739572752981" -- Vital Safety / Basic Limb / Special Part Icon ID
+else
+icon.Image = "rbxassetid://102309920676849" -- Standard general cosmetic limb Icon ID
+end
+
+icon.ZIndex = TARGET_ZINDEX + 2 icon.Parent = iconbg
+
+button.MouseButton1Click:Connect(function() changeState(v.Name, button) end)
+if count % 20 == 0 then task.wait() end
+end
+end
+view.CanvasSize = UDim2.new(0, 0, 0, count * 32)
+end
+
+-- Search Engine (Uses case-insensitive search so capitalization matching is seamless)
+box:GetPropertyChangedSignal("Text"):Connect(function()
+local text = string.lower(box.Text) local items = 0
+for _, element in ipairs(view:GetChildren()) do
+if element:IsA("TextButton") then
+local label = string.lower(string.gsub(element.Text, "^%s+", ""))
+if text == "" or string.find(label, text) then
+element.Visible = true items = items + 1
+else
+element.Visible = false
+end
+end
+end
+view.CanvasSize = UDim2.new(0, 0, 0, items * 32)
+end)
+
+button2.MouseButton1Click:Connect(buildList)
+print("loaded limb remover!")
