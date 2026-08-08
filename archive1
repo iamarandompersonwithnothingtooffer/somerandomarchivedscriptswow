@@ -1,0 +1,199 @@
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local pGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+if pGui:FindFirstChild("WoFAcc_SafeInjectMin") then pGui.WoFAcc_SafeInjectMin:Destroy() end
+
+local sgui = Instance.new("ScreenGui")
+sgui.Name = "WoFAcc_SafeInjectMin"
+sgui.ResetOnSpawn = false
+sgui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+sgui.Parent = pGui
+
+local TARGET_ZINDEX = 999999
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 240, 0, 320)
+frame.Position = UDim2.new(0.1, 0, 0.2, 0)
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.ZIndex = TARGET_ZINDEX
+frame.Parent = sgui
+
+local corner = Instance.new("UICorner", frame)
+corner.CornerRadius = UDim.new(0, 8)
+
+-- Android Touch Dragging Engine
+local dragging, dragInput, dragStart, startPos
+frame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true dragStart = input.Position startPos = frame.Position
+        input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+    end
+end)
+frame.InputChanged:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end end)
+UserInputService.InputChanged:Connect(function(input) if input == dragInput and dragging then local delta = input.Position - dragStart frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y) end end)
+
+-- Title Banner Header 
+local title = Instance.new("TextLabel", frame)
+title.Size = UDim2.new(1, 0, 0, 35)
+title.Text = "  WOF Loader (Safe Inject)"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
+title.Font = Enum.Font.SourceSansBold
+title.TextSize = 14
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.ZIndex = TARGET_ZINDEX
+local tc = Instance.new("UICorner", title) tc.CornerRadius = UDim.new(0, 8)
+
+-- Minimize Button Control
+local minBtn = Instance.new("TextButton", frame)
+minBtn.Size = UDim2.new(0, 30, 0, 30)
+minBtn.Position = UDim2.new(1, -35, 0, 2)
+minBtn.BackgroundColor3 = Color3.fromRGB(55, 55, 60)
+minBtn.Text = "_"
+minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+minBtn.Font = Enum.Font.SourceSansBold
+minBtn.TextSize = 14
+minBtn.ZIndex = TARGET_ZINDEX + 1
+local mc = Instance.new("UICorner", minBtn) mc.CornerRadius = UDim.new(0, 6)
+
+local scroll = Instance.new("ScrollingFrame", frame)
+scroll.Size = UDim2.new(1, -16, 1, -85)
+scroll.Position = UDim2.new(0, 8, 0, 42)
+scroll.BackgroundTransparency = 1
+scroll.ScrollBarThickness = 4
+scroll.ZIndex = TARGET_ZINDEX
+
+local layout = Instance.new("UIListLayout", scroll)
+layout.Padding = UDim.new(0, 4)
+
+local refresh = Instance.new("TextButton", frame)
+refresh.Size = UDim2.new(1, -16, 0, 30)
+refresh.Position = UDim2.new(0, 8, 1, -38)
+refresh.BackgroundColor3 = Color3.fromRGB(0, 130, 85)
+refresh.Text = "Refresh Tribe Folders"
+refresh.TextColor3 = Color3.fromRGB(255, 255, 255)
+refresh.Font = Enum.Font.SourceSansBold
+refresh.TextSize = 13
+refresh.ZIndex = TARGET_ZINDEX
+local rc = Instance.new("UICorner", refresh) rc.CornerRadius = UDim.new(0, 6)
+
+-- Minimize/Maximize Logic Switch
+local isMinimized = false
+minBtn.MouseButton1Click:Connect(function()
+    isMinimized = not isMinimized
+    if isMinimized then
+        scroll.Visible = false
+        refresh.Visible = false
+        frame.Size = UDim2.new(0, 240, 0, 35)
+        minBtn.Text = "+"
+    else
+        frame.Size = UDim2.new(0, 240, 0, 320)
+        scroll.Visible = true
+        refresh.Visible = true
+        minBtn.Text = "_"
+    end
+end)
+
+local function findLobbyChar()
+    local lobby = Workspace:FindFirstChild("Lobby")
+    if not lobby then return nil end
+    for _, child in ipairs(lobby:GetChildren()) do
+        if child.Name == Players.LocalPlayer.Name or child:FindFirstChild("Humanoid") then return child end
+    end
+    return nil
+end
+
+local function findAccessoryFromMasterModel(accessoryName)
+    for _, obj in ipairs(Workspace:GetChildren()) do
+        if obj:IsA("Model") and obj.Name ~= "Lobby" and obj ~= Players.LocalPlayer.Character then
+            local masterAccFolder = obj:FindFirstChild("Accessories")
+            if masterAccFolder then
+                local targetAcc = masterAccFolder:FindFirstChild(accessoryName)
+                if targetAcc then return targetAcc, obj end
+            end
+        end
+    end
+    return nil, nil
+end
+
+local function toggleAccessory(accItem, button)
+    local targetChar = findLobbyChar() if not targetChar then return end
+    local accFolder = targetChar:FindFirstChild("Accessories") or Instance.new("Folder", targetChar)
+    accFolder.Name = "Accessories"
+
+    local existingElement = accFolder:FindFirstChild(accItem.Name)
+    if existingElement then
+        existingElement:Destroy()
+        button.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
+    else
+        local cl = accItem:Clone() cl.Parent = accFolder
+        local clMainPart = cl:IsA("BasePart") and cl or cl:FindFirstChild("Handle") or cl:FindFirstChildWhichIsA("BasePart", true)
+        if not clMainPart then return end
+
+        for _, v in ipairs(cl:GetDescendants()) do if v:IsA("BasePart") then v.CanCollide = false v.Anchored = false end end
+
+        local targetLimbName, customCFrameOffset = nil, nil
+        local masterAcc, masterModel = findAccessoryFromMasterModel(accItem.Name)
+        
+        if masterAcc and masterModel then
+            for _, joint in ipairs(masterAcc:GetDescendants()) do
+                if joint:IsA("Weld") or joint:IsA("ManualWeld") or joint:IsA("Motor6D") then
+                    if joint.Part0 and joint.Part0.Parent == masterModel then
+                        targetLimbName = joint.Part0.Name customCFrameOffset = joint.C1 break
+                    elseif joint.Part1 and joint.Part1.Parent == masterModel then
+                        targetLimbName = joint.Part1.Name customCFrameOffset = joint.C0 break
+                    end
+                end
+            end
+        end
+
+        local targetPart = targetLimbName and targetChar:FindFirstChild(targetLimbName) or targetChar:FindFirstChild("Head")
+        if targetPart and targetPart:IsA("BasePart") then
+            clMainPart.CFrame = customCFrameOffset and (targetPart.CFrame * customCFrameOffset:Inverse()) or targetPart.CFrame
+            local w = Instance.new("Weld", clMainPart)
+            w.Part0 = targetPart w.Part1 = clMainPart
+            w.C0 = CFrame.new(0, 0, 0) w.C1 = clMainPart.CFrame:ToObjectSpace(targetPart.CFrame)
+        end
+        button.BackgroundColor3 = Color3.fromRGB(0, 100, 45)
+    end
+end
+
+local function populateUI()
+    for _, child in ipairs(scroll:GetChildren()) do if child:IsA("TextButton") then child:Destroy() end end
+    local morph = pGui:WaitForChild("Morph", 2)
+    local holder = morph and morph:WaitForChild("AccHolder", 2)
+    if not holder then return end
+
+    local targetChar = findLobbyChar()
+    local activeLobbyAccFolder = targetChar and targetChar:FindFirstChild("Accessories")
+    local items = holder:GetChildren()
+    local addedCount = 0
+
+    for _, item in ipairs(items) do
+        if item:IsA("Model") or item:IsA("Accessory") or item:IsA("BasePart") then
+            addedCount = addedCount + 1
+            local btn = Instance.new("TextButton", scroll)
+            btn.Size = UDim2.new(1, -8, 0, 28)
+            btn.BackgroundColor3 = (activeLobbyAccFolder and activeLobbyAccFolder:FindFirstChild(item.Name)) and Color3.fromRGB(0, 100, 45) or Color3.fromRGB(45, 45, 50)
+            btn.Text = item.Name
+            btn.TextColor3 = Color3.fromRGB(230, 230, 230)
+            btn.Font = Enum.Font.SourceSans
+            btn.TextSize = 13
+            btn.ZIndex = TARGET_ZINDEX + 1
+            Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
+
+            btn.MouseButton1Click:Connect(function() toggleAccessory(item, btn) end)
+            
+            -- Keep the safe multi-thread delay for Android stability
+            if addedCount % 20 == 0 then task.wait() end
+        end
+    end
+    scroll.CanvasSize = UDim2.new(0, 0, 0, addedCount * 32)
+end
+
+refresh.MouseButton1Click:Connect(populateUI)
+task.spawn(populateUI)
