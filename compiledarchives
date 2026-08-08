@@ -1,0 +1,174 @@
+-- Wait for the UI container to load before drawing the window
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
+
+if not PlayerGui then
+warn("[Loader Error]: UI container missing.")
+return
+end
+
+-- 1. Create the Main Screen GUI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ProjectLoaderGUI"
+ScreenGui.Parent = PlayerGui
+ScreenGui.ResetOnSpawn = false
+
+-- 2. Create the Main Frame
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 300, 0, 250)
+Frame.Position = UDim2.new(0.5, -150, 0.5, -125)
+Frame.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+Frame.BorderSizePixel = 0
+Frame.Active = true
+Frame.Draggable = true
+Frame.Parent = ScreenGui
+
+local FrameCorner = Instance.new("UICorner")
+FrameCorner.CornerRadius = UDim.new(0, 8)
+FrameCorner.Parent = Frame
+
+-- 3. Title Label
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -40, 0, 40)
+Title.Position = UDim2.new(0, 10, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "Project Loader"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 18
+Title.Font = Enum.Font.SourceSansBold
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Parent = Frame
+
+-- 4. Close Button ("X")
+local CloseButton = Instance.new("TextButton")
+CloseButton.Size = UDim2.new(0, 30, 0, 30)
+CloseButton.Position = UDim2.new(1, -35, 0, 5)
+CloseButton.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+CloseButton.Text = "X"
+CloseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseButton.TextSize = 16
+CloseButton.Font = Enum.Font.SourceSansBold
+CloseButton.Parent = Frame
+
+local CloseCorner = Instance.new("UICorner")
+CloseCorner.CornerRadius = UDim.new(0, 6)
+CloseCorner.Parent = CloseButton
+
+CloseButton.MouseButton1Click:Connect(function()
+ScreenGui:Destroy()
+end)
+
+-- 5. Layout Alignment for Project Buttons
+local UIListLayout = Instance.new("UIListLayout")
+UIListLayout.Parent = Frame
+UIListLayout.Padding = UDim.new(0, 10)
+UIListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+UIListLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+
+local Padding = Instance.new("UIPadding")
+Padding.PaddingBottom = UDim.new(0, 15)
+Padding.Parent = Frame
+
+-- ========================================================
+-- BUTTON 1: Wyrm Client Executor
+-- ========================================================
+local Button1 = Instance.new("TextButton")
+Button1.Size = UDim2.new(0, 260, 0, 40)
+Button1.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+Button1.Text = "wyrm client executor"
+Button1.TextColor3 = Color3.fromRGB(255, 255, 255)
+Button1.TextSize = 14
+Button1.Font = Enum.Font.SourceSans
+Button1.Parent = Frame
+
+local Corner1 = Instance.new("UICorner")
+Corner1.CornerRadius = UDim.new(0, 6)
+Corner1.Parent = Button1
+
+Button1.MouseButton1Click:Connect(function()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/iamarandompersonwithnothingtooffer/somerandomarchivedscriptswow/refs/heads/main/archive3"))()
+end)
+
+-- ========================================================
+-- BUTTON 2: WoF Limb Remover
+-- ========================================================
+local Button2 = Instance.new("TextButton")
+Button2.Size = UDim2.new(0, 260, 0, 40)
+Button2.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+Button2.Text = "wof limb remover"
+Button2.TextColor3 = Color3.fromRGB(255, 255, 255)
+Button2.TextSize = 14
+Button2.Font = Enum.Font.SourceSans
+Button2.Parent = Frame
+
+local Corner2 = Instance.new("UICorner")
+Corner2.CornerRadius = UDim.new(0, 6)
+Corner2.Parent = Button2
+
+Button2.MouseButton1Click:Connect(function()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/iamarandompersonwithnothingtooffer/somerandomarchivedscriptswow/refs/heads/main/archive2"))()
+end)
+
+-- ========================================================
+-- BUTTON 3: WoF Accessory Welder
+-- ========================================================
+local Button3 = Instance.new("TextButton")
+Button3.Size = UDim2.new(0, 260, 0, 40)
+Button3.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+Button3.Text = "wof accessory welder"
+Button3.TextColor3 = Color3.fromRGB(255, 255, 255)
+Button3.TextSize = 14
+Button3.Font = Enum.Font.SourceSans
+Button3.Parent = Frame
+
+local Corner3 = Instance.new("UICorner")
+Corner3.CornerRadius = UDim.new(0, 6)
+Corner3.Parent = Button3
+
+Button3.MouseButton1Click:Connect(function()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/iamarandompersonwithnothingtooffer/somerandomarchivedscriptswow/refs/heads/main/archive1"))()
+end)
+
+-- ========================================================
+-- BUTTON 4: Clean Keyword GUIs Button
+-- ========================================================
+local CleanButton = Instance.new("TextButton")
+CleanButton.Size = UDim2.new(0, 260, 0, 40)
+CleanButton.BackgroundColor3 = Color3.fromRGB(150, 50, 50)
+CleanButton.Text = "Clean Target GUIs"
+CleanButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+CleanButton.TextSize = 14
+CleanButton.Font = Enum.Font.SourceSansBold
+CleanButton.Parent = Frame
+
+local CleanCorner = Instance.new("UICorner")
+CleanCorner.CornerRadius = UDim.new(0, 6)
+CleanCorner.Parent = CleanButton
+
+CleanButton.MouseButton1Click:Connect(function()
+for _, ui in pairs(PlayerGui:GetChildren()) do
+if ui:IsA("ScreenGui") and ui.Name ~= "ProjectLoaderGUI" then
+local uiNameLower = ui.Name:lower()
+if string.find(uiNameLower, "wof") or string.find(uiNameLower, "wyrm") or string.find(uiNameLower, "limb") then
+ui:Destroy()
+print("[Loader]: Cleared project GUI matching keyword: " .. ui.Name)
+end
+end
+end
+end)
+
+-- ========================================================
+-- TOGGLE SYSTEM: Press ( " ) to Open / Hide Menu
+-- ========================================================
+local UserInputService = game:GetService("UserInputService")
+
+UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
+-- Ignores keystrokes if you are typing inside a chat window or text field
+if gameProcessedEvent then return end
+
+-- Triggers whenever the quote / apostrophe key is pressed
+if input.KeyCode == Enum.KeyCode.QuotedDouble or input.KeyCode == Enum.KeyCode.Quote then
+Frame.Visible = not Frame.Visible
+end
+end)
