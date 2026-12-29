@@ -27,8 +27,8 @@ local huntingActive = false
 local huntSessionActive = false
 local huntGeneration = 0
 
-local deathLocation = Vector3.zero
-local tpLocation = Vector3.zero
+local deathLocation = Vector3.new(1843, 195, 1282)
+local tpLocation = Vector3.new(712, 203, 2170)
 
 -- LOCAL EVENTS
 
@@ -290,6 +290,97 @@ local function teleportTo(position)
     return true
 end
 
+local function activateGuiButton(button)
+    if button and button:IsA("GuiButton") and button.Visible then
+        button:Activate()
+        return true
+    end
+    return false
+end
+
+local function waitForPath(root, names, timeout)
+    local current = root
+    local deadline = os.clock() + (timeout or 15)
+
+    for _, name in ipairs(names) do
+        while current and not current:FindFirstChild(name) and os.clock() < deadline do
+            task.wait(0.1)
+        end
+
+        if not current then return nil end
+        current = current:FindFirstChild(name)
+        if not current then return nil end
+    end
+
+    return current
+end
+
+local function getSlotButtonsFrame()
+    local saveGui = playerGui:FindFirstChild("SaveSelectionGui")
+    if not saveGui then return nil end
+
+    -- The main-menu restart/play controls always belong to slot 2.
+    local slotFrame = waitForPath(saveGui, {
+        "ContainerFrame", "AllSlotsFrame", "SlotsFrame", "2"
+    }, 10)
+
+    if not slotFrame then return nil end
+    return slotFrame:FindFirstChild("ButtonsFrame", true)
+end
+
+local function pressDeathReturn()
+    local deathGui = playerGui:FindFirstChild("DeathGui")
+    if not deathGui then
+        deathGui = playerGui:WaitForChild("DeathGui", 15)
+    end
+    if not deathGui then return false end
+
+    local buttonsFrame = waitForPath(deathGui, {
+        "ContainerFrame", "BottomFrame", "ButtonsFrame"
+    }, 15)
+
+    if not buttonsFrame then return false end
+
+    local returnButton = buttonsFrame:FindFirstChild("Return")
+    return activateGuiButton(returnButton)
+end
+
+local function pressRestartSlot()
+    local buttonsFrame = getSlotButtonsFrame()
+    if not buttonsFrame then return false end
+
+    return activateGuiButton(buttonsFrame:FindFirstChild("RestartButton"))
+end
+
+local function pressRunPrompt()
+    local promptGui = playerGui:FindFirstChild("PromptGui")
+    if not promptGui then return false end
+
+    local promptFrame = promptGui:FindFirstChild("PromptFrame")
+    local frames = promptFrame and promptFrame:FindFirstChild("PromptFrames")
+    if not frames then return false end
+
+    for _, name in ipairs({"RestartCreature", "RestartCreatureNoMutation"}) do
+        local imageLabel = frames:FindFirstChild(name)
+        if imageLabel and imageLabel:IsA("ImageLabel") and imageLabel.Visible
+            and frames.Visible and promptFrame.Visible and promptGui.Enabled then
+            local runButton = imageLabel:FindFirstChild("RunButton", true)
+            if activateGuiButton(runButton) then
+                return true
+            end
+        end
+    end
+
+    return false
+end
+
+local function pressPlayButton()
+    local buttonsFrame = getSlotButtonsFrame()
+    if not buttonsFrame then return false end
+
+    return activateGuiButton(buttonsFrame:FindFirstChild("PlayButton"))
+end
+
 -- AUTOMATION
 
 local function setAutomation(eat, drink)
@@ -393,19 +484,75 @@ local function restartCreature(generation)
 
     setAutomation(false, false)
 
+    -- Death-location sequence begins only after teleport succeeds.
     if not teleportTo(deathLocation) then
         statusLabel.Text = "Status: Could not teleport to death location"
         return false
     end
 
-    statusLabel.Text = "Status: Waiting for restart prompt..."
+    statusLabel.Text = "Status: At death location; waiting 20 seconds..."
+    task.wait(20)
 
+    if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    statusLabel.Text = "Status: Pressing Death Return..."
+    if not pressDeathReturn() then
+        statusLabel.Text = "Status: Could not find/activate Death Return"
+        return false
+    end
+
+    task.wait(1)
+
+    if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    statusLabel.Text = "Status: Restarting selected slot..."
+    if not pressRestartSlot() then
+        statusLabel.Text = "Status: Could not find/activate RestartButton"
+        return false
+    end
+
+    -- Wait for either existing restart ImageLabel to become visible.
+    statusLabel.Text = "Status: Waiting for restart prompt..."
     if not waitForRestartPrompt(generation) then
         return false
     end
 
-    statusLabel.Text = "Status: Restart prompt detected..."
+    if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    -- Give the restart prompt time to finish appearing, then activate its RunButton.
+    statusLabel.Text = "Status: Restart prompt detected; waiting 5 seconds..."
     task.wait(PROMPT_WAIT)
+
+    if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    statusLabel.Text = "Status: Confirming restart prompt..."
+    if not pressRunPrompt() then
+        statusLabel.Text = "Status: Could not find/activate prompt RunButton"
+        return false
+    end
+
+    task.wait(1)
+
+    if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    -- Activate Play on the selected slot so the character loads back into the game.
+    statusLabel.Text = "Status: Returning to game..."
+    if not pressPlayButton() then
+        statusLabel.Text = "Status: Could not find/activate selected slot PlayButton"
+        return false
+    end
+
+    task.wait(1)
 
     if not huntSessionActive or generation ~= huntGeneration then
         return false
@@ -421,8 +568,9 @@ local function restartCreature(generation)
     statusLabel.Text = "Status: Waiting for new creature..."
 
     local newSlot
+    local deadline = os.clock() + 30
 
-    while huntSessionActive and generation == huntGeneration do
+    while huntSessionActive and generation == huntGeneration and os.clock() < deadline do
         newSlot = getSlot()
         local newAge = getValue(newSlot, "Age")
 
@@ -435,6 +583,11 @@ local function restartCreature(generation)
     end
 
     if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    if not newSlot or not getValue(newSlot, "Age") then
+        statusLabel.Text = "Status: New creature/slot data not detected"
         return false
     end
 
@@ -457,13 +610,8 @@ local function startHunting()
         return
     end
 
-    local parsedDeath = parseCoordinates(deathBox.Text)
-    local parsedTP = parseCoordinates(tpBox.Text)
-
-    if not parsedDeath or not parsedTP then
-        statusLabel.Text = "Status: Enter both locations"
-        return
-    end
+    local parsedDeath = parseCoordinates(deathBox.Text) or Vector3.new(1843, 195, 1282)
+    local parsedTP = parseCoordinates(tpBox.Text) or Vector3.new(712, 203, 2170)
 
     deathLocation = parsedDeath
     tpLocation = parsedTP
@@ -476,6 +624,14 @@ local function startHunting()
 
     if not baselineEnabled then
         captureBaseline(slot)
+    end
+
+    if not teleportTo(tpLocation) then
+        huntingActive = false
+        huntSessionActive = false
+        statusLabel.Text = "Status: Could not teleport to TP location"
+        runButton.Text = "START HUNTING"
+        return
     end
 
     statusLabel.Text = "Status: Hunting..."
