@@ -1,248 +1,120 @@
---[[
- AUTOMATIC FOOD & WATER MANAGER
- Client-sided LocalScript
-
- FoodChange:
- Brings ONE Carcass to your character.
-
- WaterChange:
- Enables persistent water enforcement.
- All Lakes remain at 200 even after
- the event stops firing.
-]]
-
---// SERVICES
+-- AUTOMATIC FOOD & WATER MANAGER
+-- Standalone execution
 
 local Players = game:GetService("Players")
-
 local Player = Players.LocalPlayer
 
---// FOLDERS
-
 local Interactions = workspace:WaitForChild("Interactions")
-
 local FoodFolder = Interactions:WaitForChild("Food")
 local LakesFolder = Interactions:WaitForChild("Lakes")
 
---// SETTINGS
-
 local FOOD_DISTANCE = 5
-
 local WATER_VALUE = 200
 local WATER_CHECK_INTERVAL = 0.1
 
---// STATE
-
 local ConnectedEvents = {}
-
 local WaterEnabled = false
 
---==================================================
 -- FOOD SYSTEM
---==================================================
 
 local function BringCarcass()
+    local Character = Player.Character
+    if not Character then return end
 
- local Character = Player.Character
+    local Root = Character:FindFirstChild("HumanoidRootPart")
+    if not Root then return end
 
- if not Character then
- return
- end
+    for _, Object in ipairs(FoodFolder:GetChildren()) do
+        if Object:IsA("Model") and Object.Name == "Carcass" then
+            local TargetPosition =
+                Root.Position + Root.CFrame.LookVector * FOOD_DISTANCE
 
- local Root = Character:FindFirstChild("HumanoidRootPart")
+            Object:PivotTo(
+                CFrame.lookAt(
+                    TargetPosition,
+                    TargetPosition + Root.CFrame.LookVector
+                )
+            )
 
- if not Root then
- return
- end
+            print("[FoodChange] One carcass brought!")
+            return
+        end
+    end
 
- -- Find exactly ONE carcass
- for _, Object in ipairs(FoodFolder:GetChildren()) do
-
- if Object:IsA("Model")
- and Object.Name == "Carcass" then
-
- local TargetPosition =
- Root.Position + Root.CFrame.LookVector * FOOD_DISTANCE
-
- local TargetCFrame = CFrame.lookAt(
- TargetPosition,
- TargetPosition + Root.CFrame.LookVector
- )
-
- Object:PivotTo(TargetCFrame)
-
- print("[FoodChange] One carcass brought!")
-
- return
-
- end
-
- end
-
- warn("[FoodChange] No carcass found!")
-
+    warn("[FoodChange] No carcass found!")
 end
 
---==================================================
 -- WATER SYSTEM
---==================================================
 
 local function UpdateLake(Lake)
+    if not Lake:IsA("Model") or Lake.Name ~= "Lake" then
+        return
+    end
 
- if not Lake:IsA("Model") then
- return
- end
-
- if Lake.Name ~= "Lake" then
- return
- end
-
- Lake:SetAttribute("MaxWater", WATER_VALUE)
- Lake:SetAttribute("Water", WATER_VALUE)
-
+    Lake:SetAttribute("MaxWater", WATER_VALUE)
+    Lake:SetAttribute("Water", WATER_VALUE)
 end
 
 local function UpdateAllLakes()
-
- for _, Object in ipairs(LakesFolder:GetDescendants()) do
-
- if Object:IsA("Model") and Object.Name == "Lake" then
-
- UpdateLake(Object)
-
- end
-
- end
-
+    for _, Object in ipairs(LakesFolder:GetDescendants()) do
+        if Object:IsA("Model") and Object.Name == "Lake" then
+            UpdateLake(Object)
+        end
+    end
 end
-
---==================================================
--- WATER EVENT HANDLER
---==================================================
 
 local function OnWaterChange()
-
- if not WaterEnabled then
-
- WaterEnabled = true
-
- print("[WaterChange] Persistent water enforcement enabled!")
-
- end
-
- -- Immediately update every lake
- UpdateAllLakes()
-
+    WaterEnabled = true
+    print("[WaterChange] Persistent water enforcement enabled!")
+    UpdateAllLakes()
 end
-
---==================================================
--- WATER ENFORCEMENT LOOP
---==================================================
 
 task.spawn(function()
-
- while true do
-
- if WaterEnabled then
-
- UpdateAllLakes()
-
- end
-
- task.wait(WATER_CHECK_INTERVAL)
-
- end
-
+    while true do
+        if WaterEnabled then
+            UpdateAllLakes()
+        end
+        task.wait(WATER_CHECK_INTERVAL)
+    end
 end)
 
---==================================================
--- NEW LAKE DETECTION
---==================================================
+-- NEW LAKES
 
 LakesFolder.DescendantAdded:Connect(function(Object)
-
- if WaterEnabled
- and Object:IsA("Model")
- and Object.Name == "Lake" then
-
- UpdateLake(Object)
-
- end
-
+    if WaterEnabled
+        and Object:IsA("Model")
+        and Object.Name == "Lake" then
+        UpdateLake(Object)
+    end
 end)
 
---==================================================
--- EVENT CONNECTION SYSTEM
---==================================================
+-- EVENT CONNECTIONS
 
 local function ConnectEvent(Object)
+    if not Object:IsA("BindableEvent") then return end
 
- if not Object:IsA("BindableEvent") then
- return
- end
+    if Object.Name ~= "FoodChange"
+        and Object.Name ~= "WaterChange" then
+        return
+    end
 
- if Object.Name ~= "FoodChange"
- and Object.Name ~= "WaterChange" then
+    if ConnectedEvents[Object] then return end
+    ConnectedEvents[Object] = true
 
- return
- end
-
- -- Prevent duplicate connections
- if ConnectedEvents[Object] then
- return
- end
-
- ConnectedEvents[Object] = true
-
- -- FOOD EVENT
-
- if Object.Name == "FoodChange" then
-
- Object.Event:Connect(function()
-
- BringCarcass()
-
- end)
-
- print("[System] Connected to FoodChange!")
-
- end
-
- -- WATER EVENT
-
- if Object.Name == "WaterChange" then
-
- Object.Event:Connect(OnWaterChange)
-
- print("[System] Connected to WaterChange!")
-
- end
-
+    if Object.Name == "FoodChange" then
+        Object.Event:Connect(BringCarcass)
+        print("[System] Connected to FoodChange!")
+    else
+        Object.Event:Connect(OnWaterChange)
+        print("[System] Connected to WaterChange!")
+    end
 end
-
---==================================================
--- FIND EXISTING EVENTS
---==================================================
 
 for _, Object in ipairs(game:GetDescendants()) do
-
- ConnectEvent(Object)
-
+    ConnectEvent(Object)
 end
 
---==================================================
--- DETECT NEW EVENTS
---==================================================
-
-game.DescendantAdded:Connect(function(Object)
-
- ConnectEvent(Object)
-
-end)
-
---==================================================
--- FINISHED
---==================================================
+game.DescendantAdded:Connect(ConnectEvent)
 
 print("--------------------------------")
 print("[System] Food & Water Manager loaded!")
