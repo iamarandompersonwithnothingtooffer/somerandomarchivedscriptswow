@@ -6,6 +6,8 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -54,12 +56,13 @@ if oldGui then oldGui:Destroy() end
 local gui = Instance.new("ScreenGui")
 gui.Name = "MutationHunterGUI"
 gui.ResetOnSpawn = false
+gui.DisplayOrder = 50
 gui.Parent = playerGui
 
 local main = Instance.new("Frame")
 main.Size = UDim2.fromOffset(330, 490)
 main.Position = UDim2.new(0.5, -165, 0.5, -245)
-main.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+main.BackgroundColor3 = Color3.fromRGB(11, 4, 18)
 main.BorderSizePixel = 0
 main.Active = true
 main.Draggable = true
@@ -76,9 +79,9 @@ local function createLabel(name, text, position, size)
     label.Position = position
     label.Size = size
     label.BackgroundTransparency = 1
-    label.TextColor3 = Color3.fromRGB(235, 235, 235)
+    label.TextColor3 = Color3.fromRGB(235, 205, 255)
     label.TextScaled = true
-    label.Font = Enum.Font.Gotham
+    label.Font = Enum.Font.Nunito
     label.Parent = main
     return label
 end
@@ -89,16 +92,46 @@ local function createButton(name, text, position, size)
     button.Text = text
     button.Position = position
     button.Size = size
-    button.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
-    button.TextColor3 = Color3.new(1, 1, 1)
+    button.BackgroundColor3 = Color3.fromRGB(102, 51, 153)
+    button.TextColor3 = Color3.fromRGB(255, 255, 255)
     button.TextScaled = true
-    button.Font = Enum.Font.GothamBold
+    button.Font = Enum.Font.Nunito
     button.BorderSizePixel = 0
     button.Parent = main
 
     local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, 6)
+    c.CornerRadius = UDim.new(0, 4)
     c.Parent = button
+
+    local outline = Instance.new("UIStroke")
+    outline.Color = Color3.fromRGB(45, 25, 65)
+    outline.Thickness = 1
+    outline.Transparency = 0.35
+    outline.Parent = button
+
+    local normalColor = button.BackgroundColor3
+    local hoverColor = Color3.fromHex("#7b3cba")
+    local hoverInfo = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local returnInfo = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+    button.MouseEnter:Connect(function()
+        TweenService:Create(button, hoverInfo, {BackgroundColor3 = hoverColor}):Play()
+    end)
+    button.MouseLeave:Connect(function()
+        TweenService:Create(button, returnInfo, {BackgroundColor3 = normalColor}):Play()
+    end)
+    button.MouseButton1Click:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.08), {
+            BackgroundColor3 = hoverColor
+        }):Play()
+        task.delay(0.16, function()
+            if button and button.Parent then
+                TweenService:Create(button, returnInfo, {
+                    BackgroundColor3 = normalColor
+                }):Play()
+            end
+        end)
+    end)
 
     return button
 end
@@ -110,24 +143,43 @@ local function createBox(name, placeholder, position, size)
     box.Text = ""
     box.Position = position
     box.Size = size
-    box.BackgroundColor3 = Color3.fromRGB(45, 45, 53)
-    box.TextColor3 = Color3.new(1, 1, 1)
-    box.PlaceholderColor3 = Color3.fromRGB(160, 160, 160)
+    box.BackgroundColor3 = Color3.fromRGB(12, 3, 20)
+    box.TextColor3 = Color3.fromRGB(255, 255, 255)
+    box.PlaceholderColor3 = Color3.fromRGB(175, 145, 195)
     box.TextScaled = true
-    box.Font = Enum.Font.Gotham
+    box.Font = Enum.Font.Nunito
     box.ClearTextOnFocus = false
     box.BorderSizePixel = 0
     box.Parent = main
 
     local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, 5)
+    c.CornerRadius = UDim.new(0, 4)
     c.Parent = box
+
+    local outline = Instance.new("UIStroke")
+    outline.Color = Color3.fromRGB(45, 25, 65)
+    outline.Thickness = 1
+    outline.Transparency = 0.25
+    outline.Parent = box
+
+    box.Focused:Connect(function()
+        TweenService:Create(outline, TweenInfo.new(0.15), {
+            Color = Color3.fromRGB(123, 60, 186),
+            Transparency = 0
+        }):Play()
+    end)
+    box.FocusLost:Connect(function()
+        TweenService:Create(outline, TweenInfo.new(0.2), {
+            Color = Color3.fromRGB(45, 25, 65),
+            Transparency = 0.25
+        }):Play()
+    end)
 
     return box
 end
 
-createLabel("Title", "MUTATION HUNTER",
-    UDim2.fromOffset(10, 8), UDim2.new(1, -20, 0, 32))
+local titleLabel = createLabel("Title", "mutation hunter",
+    UDim2.fromOffset(10, 8), UDim2.new(1, -55, 0, 32))
 
 local slotLabel = createLabel("SlotLabel", "Selected Slot: None",
     UDim2.fromOffset(10, 48), UDim2.new(1, -20, 0, 25))
@@ -166,11 +218,208 @@ local tpBox = createBox("TPLocation",
     "TP Location: X, Y, Z",
     UDim2.fromOffset(10, 373), UDim2.new(1, -20, 0, 30))
 
+-- Default starting/return locations (editable in the GUI).
+deathBox.Text = "1843, 195, 1282"
+tpBox.Text = "712, 203, 2170"
+
 local runButton = createButton("RunButton", "START HUNTING",
     UDim2.fromOffset(10, 413), UDim2.new(1, -20, 0, 38))
 
 local statusLabel = createLabel("Status", "Status: Idle",
     UDim2.fromOffset(10, 455), UDim2.new(1, -20, 0, 25))
+
+local minimizeButton = Instance.new("TextButton")
+minimizeButton.Name = "MinimizeButton"
+minimizeButton.Text = "—"
+minimizeButton.Position = UDim2.new(1, -38, 0, 7)
+minimizeButton.Size = UDim2.fromOffset(28, 28)
+minimizeButton.BackgroundColor3 = Color3.fromRGB(24, 12, 38)
+minimizeButton.TextColor3 = Color3.fromRGB(245, 230, 255)
+minimizeButton.TextSize = 20
+minimizeButton.Font = Enum.Font.Nunito
+minimizeButton.BorderSizePixel = 0
+minimizeButton.ZIndex = 5
+minimizeButton.Parent = main
+
+local minimizeCorner = Instance.new("UICorner")
+minimizeCorner.CornerRadius = UDim.new(0, 4)
+minimizeCorner.Parent = minimizeButton
+
+-- Small floating restore button shown while the main panel is minimized.
+local restoreButton = Instance.new("TextButton")
+restoreButton.Name = "MutationHunterRestore"
+restoreButton.Text = "MH"
+restoreButton.Size = UDim2.fromOffset(48, 48)
+restoreButton.Position = UDim2.new(1, -64, 1, -80)
+restoreButton.AnchorPoint = Vector2.new(0, 0)
+restoreButton.BackgroundColor3 = Color3.fromRGB(24, 12, 38)
+restoreButton.TextColor3 = Color3.fromRGB(215, 185, 245)
+restoreButton.TextSize = 16
+restoreButton.Font = Enum.Font.Nunito
+restoreButton.BorderSizePixel = 0
+restoreButton.Visible = false
+restoreButton.ZIndex = 20
+restoreButton.Parent = gui
+
+local restoreCorner = Instance.new("UICorner")
+restoreCorner.CornerRadius = UDim.new(1, 0)
+restoreCorner.Parent = restoreButton
+
+local restoreStroke = Instance.new("UIStroke")
+restoreStroke.Color = Color3.fromRGB(123, 60, 186)
+restoreStroke.Thickness = 1.5
+restoreStroke.Parent = restoreButton
+
+minimizeButton.MouseButton1Click:Connect(function()
+    main.Visible = false
+    restoreButton.Visible = true
+end)
+
+restoreButton.MouseButton1Click:Connect(function()
+    restoreButton.Visible = false
+    main.Visible = true
+end)
+
+-- Drag the panel by its title area, keeping buttons and text fields clickable.
+do
+    local dragging = false
+    local dragInput
+    local dragStart
+    local startPosition
+
+    titleLabel.Active = true
+
+    titleLabel.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPosition = main.Position
+
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+
+    titleLabel.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input == dragInput then
+            local delta = input.Position - dragStart
+            main.Position = UDim2.new(
+                startPosition.X.Scale,
+                startPosition.X.Offset + delta.X,
+                startPosition.Y.Scale,
+                startPosition.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+-- Wyrm-style startup animation overlay, fully contained inside the normal GUI panel.
+local startup = Instance.new("Frame")
+startup.Name = "StartupAnimation"
+startup.Size = UDim2.fromScale(1, 1)
+startup.Position = UDim2.fromScale(0, 0)
+startup.BackgroundColor3 = Color3.fromRGB(11, 4, 18)
+startup.BackgroundTransparency = 1
+startup.BorderSizePixel = 0
+startup.ZIndex = 30
+startup.ClipsDescendants = true
+startup.Parent = main
+
+local startupCorner = Instance.new("UICorner")
+startupCorner.CornerRadius = UDim.new(0, 8)
+startupCorner.Parent = startup
+
+local startupLogo = Instance.new("ImageLabel")
+startupLogo.Name = "StartupLogo"
+startupLogo.Size = UDim2.fromOffset(80, 80)
+startupLogo.Position = UDim2.new(0.5, -40, 0.5, -40)
+startupLogo.BackgroundTransparency = 1
+startupLogo.Image = "rbxassetid://124698025624674"
+startupLogo.ImageTransparency = 1
+startupLogo.ZIndex = 34
+startupLogo.Parent = startup
+
+local startupTitle = Instance.new("TextLabel")
+startupTitle.Name = "StartupTitle"
+startupTitle.BackgroundTransparency = 1
+startupTitle.Size = UDim2.new(1, -24, 0, 30)
+startupTitle.Position = UDim2.new(0, 12, 0.5, 50)
+startupTitle.Text = "mutation hunter"
+startupTitle.TextColor3 = Color3.fromRGB(235, 195, 255)
+startupTitle.TextTransparency = 1
+startupTitle.TextSize = 16
+startupTitle.Font = Enum.Font.Nunito
+startupTitle.ZIndex = 34
+startupTitle.Parent = startup
+
+local startupSubtitle = Instance.new("TextLabel")
+startupSubtitle.Name = "StartupSubtitle"
+startupSubtitle.BackgroundTransparency = 1
+startupSubtitle.Size = UDim2.new(1, -24, 0, 24)
+startupSubtitle.Position = UDim2.new(0, 12, 0.5, -15)
+startupSubtitle.Text = "hunting system initializing"
+startupSubtitle.TextColor3 = Color3.fromRGB(202, 117, 255)
+startupSubtitle.TextTransparency = 1
+startupSubtitle.TextSize = 13
+startupSubtitle.Font = Enum.Font.Nunito
+startupSubtitle.ZIndex = 34
+startupSubtitle.Parent = startup
+
+local logoFrames = {
+    "rbxassetid://133308623800096",
+    "rbxassetid://121530061000983"
+}
+
+local function playStartup()
+    startup.Visible = true
+    startup.BackgroundTransparency = 1
+
+    local fadeIn = TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    TweenService:Create(startup, fadeIn, {BackgroundTransparency = 0}):Play()
+    TweenService:Create(startupLogo, fadeIn, {ImageTransparency = 0}):Play()
+
+    -- Alternate the two supplied logo frames during the intro.
+    local elapsed = 0
+    local frameIndex = 1
+    while elapsed < 2.2 do
+        startupLogo.Image = logoFrames[frameIndex]
+        frameIndex = frameIndex == 1 and 2 or 1
+        task.wait(0.4)
+        elapsed += 0.4
+    end
+
+    local fadeOut = TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+    TweenService:Create(startupLogo, fadeOut, {ImageTransparency = 1}):Play()
+    task.wait(0.4)
+
+    -- The reference GUI's small lavender beta-style subtitle becomes the final intro line.
+    TweenService:Create(startupTitle, fadeIn, {TextTransparency = 0}):Play()
+    task.wait(0.15)
+    TweenService:Create(startupSubtitle, fadeIn, {TextTransparency = 0.35}):Play()
+    task.wait(1.5)
+
+    local reveal = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local panelTween = TweenService:Create(main, reveal, {
+        BackgroundColor3 = Color3.fromRGB(11, 4, 18)
+    })
+    TweenService:Create(startup, fadeOut, {BackgroundTransparency = 1}):Play()
+    TweenService:Create(startupTitle, fadeOut, {TextTransparency = 1}):Play()
+    TweenService:Create(startupSubtitle, fadeOut, {TextTransparency = 1}):Play()
+    panelTween:Play()
+    task.wait(0.45)
+    startup.Visible = false
+end
 
 -- SLOT DATA
 
@@ -756,6 +1005,8 @@ end)
 -- INITIALIZATION
 
 statusLabel.Text = "Status: Select a slot to begin"
+
+task.spawn(playStartup)
 
 print("--------------------------------")
 print("[Mutation Hunter] GUI loaded")
