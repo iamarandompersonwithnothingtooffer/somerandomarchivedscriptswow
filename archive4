@@ -1,160 +1,763 @@
--- AUTOMATIC FOOD & WATER MANAGER
--- Standalone LocalScript
--- Brings one carcass to the player when FoodChange fires.
--- Keeps Lake water attributes refreshed after WaterChange fires.
--- Note: This does not synthesize G/E keyboard input; those actions must
--- use the game's own interaction/input logic.
+--[[
+    MUTATION HUNTER
+    Standalone Client Execution
+    Creates GUI and starts all systems automatically.
+]]
 
 local Players = game:GetService("Players")
-local Player = Players.LocalPlayer
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Interactions = workspace:WaitForChild("Interactions")
-local FoodFolder = Interactions:WaitForChild("Food")
-local LakesFolder = Interactions:WaitForChild("Lakes")
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
 
-local FOOD_DISTANCE = 5
-local WATER_VALUE = 200
-local WATER_CHECK_INTERVAL = 0.1
+-- SETTINGS
 
-local ConnectedEvents = {}
-local WaterEnabled = false
-local LastCarcass = nil
+local MAX_AGE = 68
+local PROMPT_WAIT = 5
+local POLL_RATE = 0.1
 
--- FOOD SYSTEM
+local selectedSlot
+local baseline = {}
+local baselineEnabled = true
 
-local function GetRoot()
-    local Character = Player.Character
-    if not Character then return nil end
-    return Character:FindFirstChild("HumanoidRootPart")
+local autoEat = false
+local autoDrink = false
+
+local huntingActive = false
+local huntSessionActive = false
+local huntGeneration = 0
+
+local deathLocation = Vector3.new(1843, 195, 1282)
+local tpLocation = Vector3.new(712, 203, 2170)
+
+-- LOCAL EVENTS
+
+local foodEvent = ReplicatedStorage:FindFirstChild("FoodChange")
+if not foodEvent then
+    foodEvent = Instance.new("BindableEvent")
+    foodEvent.Name = "FoodChange"
+    foodEvent.Parent = ReplicatedStorage
 end
 
-local function FindCarcass()
-    -- Prefer the last carcass if it still exists in the food folder.
-    if LastCarcass and LastCarcass.Parent == FoodFolder then
-        return LastCarcass
+local waterEvent = ReplicatedStorage:FindFirstChild("WaterChange")
+if not waterEvent then
+    waterEvent = Instance.new("BindableEvent")
+    waterEvent.Name = "WaterChange"
+    waterEvent.Parent = ReplicatedStorage
+end
+
+-- GUI
+
+local oldGui = playerGui:FindFirstChild("MutationHunterGUI")
+if oldGui then oldGui:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "MutationHunterGUI"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
+
+local main = Instance.new("Frame")
+main.Size = UDim2.fromOffset(330, 490)
+main.Position = UDim2.new(0.5, -165, 0.5, -245)
+main.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true
+main.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = main
+
+local function createLabel(name, text, position, size)
+    local label = Instance.new("TextLabel")
+    label.Name = name
+    label.Text = text
+    label.Position = position
+    label.Size = size
+    label.BackgroundTransparency = 1
+    label.TextColor3 = Color3.fromRGB(235, 235, 235)
+    label.TextScaled = true
+    label.Font = Enum.Font.Gotham
+    label.Parent = main
+    return label
+end
+
+local function createButton(name, text, position, size)
+    local button = Instance.new("TextButton")
+    button.Name = name
+    button.Text = text
+    button.Position = position
+    button.Size = size
+    button.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    button.TextColor3 = Color3.new(1, 1, 1)
+    button.TextScaled = true
+    button.Font = Enum.Font.GothamBold
+    button.BorderSizePixel = 0
+    button.Parent = main
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 6)
+    c.Parent = button
+
+    return button
+end
+
+local function createBox(name, placeholder, position, size)
+    local box = Instance.new("TextBox")
+    box.Name = name
+    box.PlaceholderText = placeholder
+    box.Text = ""
+    box.Position = position
+    box.Size = size
+    box.BackgroundColor3 = Color3.fromRGB(45, 45, 53)
+    box.TextColor3 = Color3.new(1, 1, 1)
+    box.PlaceholderColor3 = Color3.fromRGB(160, 160, 160)
+    box.TextScaled = true
+    box.Font = Enum.Font.Gotham
+    box.ClearTextOnFocus = false
+    box.BorderSizePixel = 0
+    box.Parent = main
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 5)
+    c.Parent = box
+
+    return box
+end
+
+createLabel("Title", "MUTATION HUNTER",
+    UDim2.fromOffset(10, 8), UDim2.new(1, -20, 0, 32))
+
+local slotLabel = createLabel("SlotLabel", "Selected Slot: None",
+    UDim2.fromOffset(10, 48), UDim2.new(1, -20, 0, 25))
+
+local slotBox = createBox("SlotBox", "Enter slot number",
+    UDim2.fromOffset(10, 78), UDim2.new(0.48, -5, 0, 32))
+
+local saveSlotButton = createButton("SaveSlot", "SAVE SLOT",
+    UDim2.new(0.52, 0, 0, 78), UDim2.new(0.48, -10, 0, 32))
+
+local targetBox = createBox("TargetMutation", "Target mutation name",
+    UDim2.fromOffset(10, 120), UDim2.new(1, -20, 0, 32))
+
+local baselineButton = createButton("BaselineToggle",
+    "Baseline Comparison: ON",
+    UDim2.fromOffset(10, 160), UDim2.new(1, -20, 0, 30))
+
+local eatButton = createButton("AutoEat", "AutoEat: OFF",
+    UDim2.fromOffset(10, 200), UDim2.new(0.48, -5, 0, 32))
+
+local drinkButton = createButton("AutoDrink", "AutoDrink: OFF",
+    UDim2.new(0.52, 0, 0, 200), UDim2.new(0.48, -10, 0, 32))
+
+local mutationLabel = createLabel("MutationStatus",
+    "Mutation 1: --\nMutation 2: --",
+    UDim2.fromOffset(10, 242), UDim2.new(1, -20, 0, 55))
+
+local ageLabel = createLabel("AgeStatus", "Age: --",
+    UDim2.fromOffset(10, 300), UDim2.new(1, -20, 0, 25))
+
+local deathBox = createBox("DeathLocation",
+    "Death Location: X, Y, Z",
+    UDim2.fromOffset(10, 335), UDim2.new(1, -20, 0, 30))
+
+local tpBox = createBox("TPLocation",
+    "TP Location: X, Y, Z",
+    UDim2.fromOffset(10, 373), UDim2.new(1, -20, 0, 30))
+
+local runButton = createButton("RunButton", "START HUNTING",
+    UDim2.fromOffset(10, 413), UDim2.new(1, -20, 0, 38))
+
+local statusLabel = createLabel("Status", "Status: Idle",
+    UDim2.fromOffset(10, 455), UDim2.new(1, -20, 0, 25))
+
+-- SLOT DATA
+
+local function getData()
+    return playerGui:FindFirstChild("Data", true)
+end
+
+local function getSlots()
+    local data = getData()
+    if not data then return {} end
+
+    local slots = {}
+
+    for _, folder in ipairs(data:GetDescendants()) do
+        if folder:IsA("Folder") and folder.Name:match("^Slot%d+$") then
+            table.insert(slots, folder)
+        end
     end
 
-    for _, Object in ipairs(FoodFolder:GetChildren()) do
-        if Object:IsA("Model") and Object.Name == "Carcass" then
-            LastCarcass = Object
-            return Object
+    table.sort(slots, function(a, b)
+        return (tonumber(a.Name:match("%d+")) or 0)
+            < (tonumber(b.Name:match("%d+")) or 0)
+    end)
+
+    return slots
+end
+
+local function getSlot()
+    if not selectedSlot then return nil end
+
+    for _, slot in ipairs(getSlots()) do
+        if slot.Name == selectedSlot then
+            return slot
         end
     end
 
     return nil
 end
 
-local function BringCarcass()
-    local Root = GetRoot()
-    if not Root then
-        warn("[FoodChange] Character or HumanoidRootPart not found!")
-        return
+local function getValue(slot, name)
+    if not slot then return nil end
+
+    local value = slot:FindFirstChild(name, true)
+
+    if value and value:IsA("ValueBase") then
+        return value
     end
 
-    local Carcass = FindCarcass()
-    if not Carcass then
-        warn("[FoodChange] No carcass found!")
-        return
+    return nil
+end
+
+local function getMutationSnapshot(slot)
+    local result = {}
+
+    for _, name in ipairs({"Mutation1", "Mutation2"}) do
+        local value = getValue(slot, name)
+        if value then
+            result[name] = tostring(value.Value)
+        end
     end
 
-    local LookVector = Root.CFrame.LookVector
-    local TargetPosition = Root.Position + LookVector * FOOD_DISTANCE
+    return result
+end
 
-    local Success, ErrorMessage = pcall(function()
-        Carcass:PivotTo(CFrame.lookAt(
-            TargetPosition,
-            TargetPosition + LookVector
-        ))
+local function updateMutationDisplay(slot)
+    local m1 = getValue(slot, "Mutation1")
+    local m2 = getValue(slot, "Mutation2")
+    local age = getValue(slot, "Age")
+
+    mutationLabel.Text =
+        "Mutation 1: " .. (m1 and tostring(m1.Value) or "--") ..
+        "\nMutation 2: " .. (m2 and tostring(m2.Value) or "--")
+
+    ageLabel.Text = "Age: " .. (age and tostring(age.Value) or "--")
+end
+
+local function captureBaseline(slot)
+    baseline = getMutationSnapshot(slot)
+end
+
+local function hasNewMutation(slot)
+    if not baselineEnabled then return false end
+
+    local current = getMutationSnapshot(slot)
+
+    for name, value in pairs(current) do
+        if value ~= "" and value ~= "nil" and value ~= baseline[name] then
+            return true, value
+        end
+    end
+
+    return false
+end
+
+-- LOCATION
+
+local function parseCoordinates(text)
+    local numbers = {}
+
+    for number in text:gmatch("[%-]?%d+%.?%d*") do
+        table.insert(numbers, tonumber(number))
+    end
+
+    if #numbers < 3 then return nil end
+
+    return Vector3.new(numbers[1], numbers[2], numbers[3])
+end
+
+local function teleportTo(position)
+    local character = player.Character
+    if not character then return false end
+
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not root then return false end
+
+    character:PivotTo(CFrame.new(position))
+    return true
+end
+
+local function activateGuiButton(button)
+    if button and button:IsA("GuiButton") and button.Visible then
+        button:Activate()
+        return true
+    end
+    return false
+end
+
+local function waitForPath(root, names, timeout)
+    local current = root
+    local deadline = os.clock() + (timeout or 15)
+
+    for _, name in ipairs(names) do
+        while current and not current:FindFirstChild(name) and os.clock() < deadline do
+            task.wait(0.1)
+        end
+
+        if not current then return nil end
+        current = current:FindFirstChild(name)
+        if not current then return nil end
+    end
+
+    return current
+end
+
+local function getSlotButtonsFrame()
+    local saveGui = playerGui:FindFirstChild("SaveSelectionGui")
+    if not saveGui then return nil end
+
+    -- The main-menu restart/play controls always belong to slot 2.
+    local slotFrame = waitForPath(saveGui, {
+        "ContainerFrame", "AllSlotsFrame", "SlotsFrame", "2"
+    }, 10)
+
+    if not slotFrame then return nil end
+    return slotFrame:FindFirstChild("ButtonsFrame", true)
+end
+
+local function pressDeathReturn()
+    local deathGui = playerGui:FindFirstChild("DeathGui")
+    if not deathGui then
+        deathGui = playerGui:WaitForChild("DeathGui", 15)
+    end
+    if not deathGui then return false end
+
+    local buttonsFrame = waitForPath(deathGui, {
+        "ContainerFrame", "BottomFrame", "ButtonsFrame"
+    }, 15)
+
+    if not buttonsFrame then return false end
+
+    local returnButton = buttonsFrame:FindFirstChild("Return")
+    return activateGuiButton(returnButton)
+end
+
+local function pressRestartSlot()
+    local buttonsFrame = getSlotButtonsFrame()
+    if not buttonsFrame then return false end
+
+    return activateGuiButton(buttonsFrame:FindFirstChild("RestartButton"))
+end
+
+local function pressRunPrompt()
+    local promptGui = playerGui:FindFirstChild("PromptGui")
+    if not promptGui then return false end
+
+    local promptFrame = promptGui:FindFirstChild("PromptFrame")
+    local frames = promptFrame and promptFrame:FindFirstChild("PromptFrames")
+    if not frames then return false end
+
+    for _, name in ipairs({"RestartCreature", "RestartCreatureNoMutation"}) do
+        local imageLabel = frames:FindFirstChild(name)
+        if imageLabel and imageLabel:IsA("ImageLabel") and imageLabel.Visible
+            and frames.Visible and promptFrame.Visible and promptGui.Enabled then
+            local runButton = imageLabel:FindFirstChild("RunButton", true)
+            if activateGuiButton(runButton) then
+                return true
+            end
+        end
+    end
+
+    return false
+end
+
+local function pressPlayButton()
+    local buttonsFrame = getSlotButtonsFrame()
+    if not buttonsFrame then return false end
+
+    return activateGuiButton(buttonsFrame:FindFirstChild("PlayButton"))
+end
+
+-- AUTOMATION
+
+local function setAutomation(eat, drink)
+    autoEat = eat
+    autoDrink = drink
+
+    eatButton.Text = "AutoEat: " .. (eat and "ON" or "OFF")
+    drinkButton.Text = "AutoDrink: " .. (drink and "ON" or "OFF")
+end
+
+local function updateAutomation(slot)
+    local food = getValue(slot, "Food")
+    local water = getValue(slot, "Water")
+
+    if food and autoEat then foodEvent:Fire(food.Value) end
+    if water and autoDrink then waterEvent:Fire(water.Value) end
+end
+
+-- MONITORING
+
+local function startMonitoring(slot, generation)
+    task.spawn(function()
+        while huntSessionActive
+            and huntingActive
+            and generation == huntGeneration do
+
+            if not slot.Parent then break end
+
+            updateMutationDisplay(slot)
+            updateAutomation(slot)
+
+            local found, mutation = hasNewMutation(slot)
+
+            if found then
+                huntingActive = false
+                huntSessionActive = false
+                huntGeneration += 1
+
+                setAutomation(false, false)
+
+                local target = targetBox.Text
+
+                if target ~= "" and string.lower(mutation) == string.lower(target) then
+                    statusLabel.Text = "Status: TARGET MUTATION FOUND!"
+                else
+                    statusLabel.Text = "Status: NEW MUTATION FOUND!"
+                end
+
+                runButton.Text = "START HUNTING"
+                return
+            end
+
+            task.wait(POLL_RATE)
+        end
     end)
-
-    if Success then
-        print("[FoodChange] Carcass brought to the player!")
-    else
-        warn("[FoodChange] Could not move carcass: " .. tostring(ErrorMessage))
-    end
 end
 
--- If the tracked carcass is removed, allow the next FoodChange to find another.
-FoodFolder.ChildRemoved:Connect(function(Object)
-    if Object == LastCarcass then
-        LastCarcass = nil
+-- RESTART PROMPT
+
+local function restartPromptVisible()
+    local promptGui = playerGui:FindFirstChild("PromptGui")
+    if not promptGui then return false end
+
+    local promptFrame = promptGui:FindFirstChild("PromptFrame")
+    if not promptFrame then return false end
+
+    local frames = promptFrame:FindFirstChild("PromptFrames")
+    if not frames then return false end
+
+    local restart = frames:FindFirstChild("RestartCreature")
+    local noMutation = frames:FindFirstChild("RestartCreatureNoMutation")
+
+    local function visible(object)
+        return object
+            and object:IsA("ImageLabel")
+            and object.Visible
+            and frames.Visible
+            and promptFrame.Visible
+            and promptGui.Enabled
     end
-end)
 
--- WATER SYSTEM
+    return visible(restart) or visible(noMutation)
+end
 
-local function UpdateLake(Lake)
-    if not Lake:IsA("Model") or Lake.Name ~= "Lake" then
+local function waitForRestartPrompt(generation)
+    while huntSessionActive and generation == huntGeneration do
+        if restartPromptVisible() then return true end
+        task.wait(POLL_RATE)
+    end
+
+    return false
+end
+
+-- RESTART FLOW
+
+local function restartCreature(generation)
+    statusLabel.Text = "Status: Preparing restart..."
+
+    local previousEat = autoEat
+    local previousDrink = autoDrink
+
+    setAutomation(false, false)
+
+    -- Death-location sequence begins only after teleport succeeds.
+    if not teleportTo(deathLocation) then
+        statusLabel.Text = "Status: Could not teleport to death location"
+        return false
+    end
+
+    statusLabel.Text = "Status: At death location; waiting 20 seconds..."
+    task.wait(20)
+
+    if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    statusLabel.Text = "Status: Pressing Death Return..."
+    if not pressDeathReturn() then
+        statusLabel.Text = "Status: Could not find/activate Death Return"
+        return false
+    end
+
+    task.wait(1)
+
+    if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    statusLabel.Text = "Status: Restarting selected slot..."
+    if not pressRestartSlot() then
+        statusLabel.Text = "Status: Could not find/activate RestartButton"
+        return false
+    end
+
+    -- Wait for either existing restart ImageLabel to become visible.
+    statusLabel.Text = "Status: Waiting for restart prompt..."
+    if not waitForRestartPrompt(generation) then
+        return false
+    end
+
+    if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    -- Give the restart prompt time to finish appearing, then activate its RunButton.
+    statusLabel.Text = "Status: Restart prompt detected; waiting 5 seconds..."
+    task.wait(PROMPT_WAIT)
+
+    if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    statusLabel.Text = "Status: Confirming restart prompt..."
+    if not pressRunPrompt() then
+        statusLabel.Text = "Status: Could not find/activate prompt RunButton"
+        return false
+    end
+
+    task.wait(1)
+
+    if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    -- Activate Play on the selected slot so the character loads back into the game.
+    statusLabel.Text = "Status: Returning to game..."
+    if not pressPlayButton() then
+        statusLabel.Text = "Status: Could not find/activate selected slot PlayButton"
+        return false
+    end
+
+    task.wait(1)
+
+    if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    if not teleportTo(tpLocation) then
+        statusLabel.Text = "Status: Could not teleport to TP location"
+        return false
+    end
+
+    setAutomation(previousEat, previousDrink)
+
+    statusLabel.Text = "Status: Waiting for new creature..."
+
+    local newSlot
+    local deadline = os.clock() + 30
+
+    while huntSessionActive and generation == huntGeneration and os.clock() < deadline do
+        newSlot = getSlot()
+        local newAge = getValue(newSlot, "Age")
+
+        if newAge and tonumber(newAge.Value)
+            and tonumber(newAge.Value) < MAX_AGE then
+            break
+        end
+
+        task.wait(0.25)
+    end
+
+    if not huntSessionActive or generation ~= huntGeneration then
+        return false
+    end
+
+    if not newSlot or not getValue(newSlot, "Age") then
+        statusLabel.Text = "Status: New creature/slot data not detected"
+        return false
+    end
+
+    captureBaseline(newSlot)
+    statusLabel.Text = "Status: Hunting resumed"
+
+    huntingActive = true
+    startMonitoring(newSlot, generation)
+
+    return true
+end
+
+-- MAIN HUNT
+
+local function startHunting()
+    local slot = getSlot()
+
+    if not slot then
+        statusLabel.Text = "Status: Select a valid slot first"
         return
     end
 
-    Lake:SetAttribute("MaxWater", WATER_VALUE)
-    Lake:SetAttribute("Water", WATER_VALUE)
-end
+    local parsedDeath = parseCoordinates(deathBox.Text) or Vector3.new(1843, 195, 1282)
+    local parsedTP = parseCoordinates(tpBox.Text) or Vector3.new(712, 203, 2170)
 
-local function UpdateAllLakes()
-    for _, Object in ipairs(LakesFolder:GetDescendants()) do
-        if Object:IsA("Model") and Object.Name == "Lake" then
-            UpdateLake(Object)
-        end
+    deathLocation = parsedDeath
+    tpLocation = parsedTP
+
+    huntGeneration += 1
+    local generation = huntGeneration
+
+    huntingActive = true
+    huntSessionActive = true
+
+    if not baselineEnabled then
+        captureBaseline(slot)
     end
-end
 
-local function OnWaterChange()
-    WaterEnabled = true
-    print("[WaterChange] Persistent water enforcement enabled!")
-    UpdateAllLakes()
-end
-
-task.spawn(function()
-    while true do
-        if WaterEnabled then
-            UpdateAllLakes()
-        end
-        task.wait(WATER_CHECK_INTERVAL)
-    end
-end)
-
--- Apply water attributes to lakes that appear after enforcement is enabled.
-LakesFolder.DescendantAdded:Connect(function(Object)
-    if WaterEnabled
-        and Object:IsA("Model")
-        and Object.Name == "Lake" then
-        UpdateLake(Object)
-    end
-end)
-
--- EVENT CONNECTIONS
-
-local function ConnectEvent(Object)
-    if not Object:IsA("BindableEvent") then return end
-
-    if Object.Name ~= "FoodChange"
-        and Object.Name ~= "WaterChange" then
+    if not teleportTo(tpLocation) then
+        huntingActive = false
+        huntSessionActive = false
+        statusLabel.Text = "Status: Could not teleport to TP location"
+        runButton.Text = "START HUNTING"
         return
     end
 
-    if ConnectedEvents[Object] then return end
-    ConnectedEvents[Object] = true
+    statusLabel.Text = "Status: Hunting..."
+    runButton.Text = "STOP HUNTING"
 
-    if Object.Name == "FoodChange" then
-        Object.Event:Connect(BringCarcass)
-        print("[System] Connected to FoodChange!")
-    else
-        Object.Event:Connect(OnWaterChange)
-        print("[System] Connected to WaterChange!")
+    startMonitoring(slot, generation)
+
+    task.spawn(function()
+        while huntSessionActive and generation == huntGeneration do
+            slot = getSlot()
+
+            if not slot then
+                statusLabel.Text = "Status: Slot unavailable"
+                break
+            end
+
+            local age = getValue(slot, "Age")
+
+            if age then
+                updateMutationDisplay(slot)
+
+                if tonumber(age.Value) >= MAX_AGE then
+                    local found = hasNewMutation(slot)
+
+                    if found then
+                        huntingActive = false
+                        huntSessionActive = false
+                        huntGeneration += 1
+                        setAutomation(false, false)
+
+                        statusLabel.Text = "Status: NEW MUTATION FOUND!"
+                        runButton.Text = "START HUNTING"
+                        break
+                    end
+
+                    huntingActive = false
+
+                    local success = restartCreature(generation)
+
+                    if not success then
+                        huntSessionActive = false
+                        huntGeneration += 1
+                        setAutomation(false, false)
+                        runButton.Text = "START HUNTING"
+                        break
+                    end
+                end
+            end
+
+            task.wait(0.2)
+        end
+
+        if not huntSessionActive then
+            runButton.Text = "START HUNTING"
+        end
+    end)
+end
+
+-- BUTTONS
+
+saveSlotButton.MouseButton1Click:Connect(function()
+    local number = tonumber(slotBox.Text)
+
+    if not number then
+        statusLabel.Text = "Status: Invalid slot number"
+        return
     end
-end
 
--- Connect to events that already exist.
-for _, Object in ipairs(game:GetDescendants()) do
-    ConnectEvent(Object)
-end
+    selectedSlot = "Slot" .. number
 
--- Connect to matching events created later.
-game.DescendantAdded:Connect(ConnectEvent)
+    local slot = getSlot()
+
+    if not slot then
+        selectedSlot = nil
+        slotLabel.Text = "Selected Slot: None"
+        statusLabel.Text = "Status: Slot not found"
+        return
+    end
+
+    slotLabel.Text = "Selected Slot: " .. selectedSlot
+    statusLabel.Text = "Status: Slot selected"
+
+    captureBaseline(slot)
+    updateMutationDisplay(slot)
+end)
+
+baselineButton.MouseButton1Click:Connect(function()
+    baselineEnabled = not baselineEnabled
+
+    baselineButton.Text = "Baseline Comparison: " ..
+        (baselineEnabled and "ON" or "OFF")
+
+    if baselineEnabled then
+        local slot = getSlot()
+        if slot then captureBaseline(slot) end
+    end
+end)
+
+eatButton.MouseButton1Click:Connect(function()
+    setAutomation(not autoEat, autoDrink)
+end)
+
+drinkButton.MouseButton1Click:Connect(function()
+    setAutomation(autoEat, not autoDrink)
+end)
+
+runButton.MouseButton1Click:Connect(function()
+    if huntSessionActive then
+        huntSessionActive = false
+        huntingActive = false
+        huntGeneration += 1
+
+        setAutomation(false, false)
+
+        runButton.Text = "START HUNTING"
+        statusLabel.Text = "Status: Stopped"
+    else
+        startHunting()
+    end
+end)
+
+-- INITIALIZATION
+
+statusLabel.Text = "Status: Select a slot to begin"
 
 print("--------------------------------")
-print("[System] Food & Water Manager loaded!")
-print("[System] Waiting for BindableEvents...")
+print("[Mutation Hunter] GUI loaded")
+print("[Mutation Hunter] Ready to hunt!")
 print("--------------------------------")
