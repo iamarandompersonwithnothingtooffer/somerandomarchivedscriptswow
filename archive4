@@ -68,6 +68,10 @@ main.Active = true
 main.Draggable = true
 main.Parent = gui
 
+local mainScale = Instance.new("UIScale")
+mainScale.Scale = 0.92
+mainScale.Parent = main
+
 local corner = Instance.new("UICorner")
 corner.CornerRadius = UDim.new(0, 7)
 corner.Parent = main
@@ -97,6 +101,7 @@ local function createButton(name, text, position, size)
     button.TextScaled = true
     button.Font = Enum.Font.Nunito
     button.BorderSizePixel = 0
+    button.AutoButtonColor = false
     button.Parent = main
 
     local c = Instance.new("UICorner")
@@ -196,14 +201,19 @@ headerLogoLeft.Image = "rbxassetid://124698025624674"
 headerLogoLeft.ZIndex = 3
 headerLogoLeft.Parent = main
 
-local headerLogoRight = Instance.new("ImageLabel")
-headerLogoRight.Name = "HeaderLogoRight"
-headerLogoRight.Size = UDim2.fromOffset(18, 18)
-headerLogoRight.Position = UDim2.new(1, -66, 0, 11)
-headerLogoRight.BackgroundTransparency = 1
-headerLogoRight.Image = "rbxassetid://124698025624674"
-headerLogoRight.ZIndex = 3
-headerLogoRight.Parent = main
+local versionLabel = Instance.new("TextLabel")
+versionLabel.Name = "VersionLabel"
+versionLabel.Size = UDim2.fromOffset(42, 20)
+versionLabel.Position = UDim2.new(1, -111, 0, 11)
+versionLabel.BackgroundTransparency = 1
+versionLabel.Text = "v1.0"
+versionLabel.TextColor3 = Color3.fromRGB(215, 185, 245)
+versionLabel.TextTransparency = 0.35
+versionLabel.TextSize = 11
+versionLabel.Font = Enum.Font.Nunito
+versionLabel.TextXAlignment = Enum.TextXAlignment.Right
+versionLabel.ZIndex = 4
+versionLabel.Parent = main
 
 local titleLabel = createLabel("Title", "mutation hunter",
     UDim2.fromOffset(36, 5), UDim2.new(1, -112, 0, 32))
@@ -260,7 +270,7 @@ local statusLabel = createLabel("Status", "Status: Idle",
 local minimizeButton = Instance.new("TextButton")
 minimizeButton.Name = "MinimizeButton"
 minimizeButton.Text = "−"
-minimizeButton.Position = UDim2.new(1, -38, 0, 7)
+minimizeButton.Position = UDim2.new(1, -69, 0, 7)
 minimizeButton.Size = UDim2.fromOffset(28, 28)
 minimizeButton.BackgroundColor3 = Color3.fromRGB(102, 51, 153)
 minimizeButton.TextColor3 = Color3.fromRGB(245, 230, 255)
@@ -273,6 +283,29 @@ minimizeButton.Parent = main
 local minimizeCorner = Instance.new("UICorner")
 minimizeCorner.CornerRadius = UDim.new(0, 4)
 minimizeCorner.Parent = minimizeButton
+
+local closeButton = Instance.new("TextButton")
+closeButton.Name = "CloseButton"
+closeButton.Text = "X"
+closeButton.Position = UDim2.new(1, -34, 0, 7)
+closeButton.Size = UDim2.fromOffset(27, 27)
+closeButton.BackgroundColor3 = Color3.fromRGB(150, 42, 55)
+closeButton.TextColor3 = Color3.fromRGB(255, 245, 250)
+closeButton.TextSize = 12
+closeButton.Font = Enum.Font.Nunito
+closeButton.BorderSizePixel = 0
+closeButton.ZIndex = 5
+closeButton.Parent = main
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 6)
+closeCorner.Parent = closeButton
+
+local closeStroke = Instance.new("UIStroke")
+closeStroke.Color = Color3.fromRGB(90, 25, 38)
+closeStroke.Transparency = 0.35
+closeStroke.Thickness = 1
+closeStroke.Parent = closeButton
 
 -- Small floating restore button shown while the main panel is minimized.
 local restoreButton = Instance.new("TextButton")
@@ -425,6 +458,14 @@ end
 styleSmallButton(minimizeButton, Color3.fromRGB(102, 51, 153))
 styleSmallButton(restoreButton, Color3.fromRGB(24, 12, 38))
 
+styleSmallButton(closeButton, Color3.fromRGB(150, 42, 55))
+closeButton.MouseButton1Click:Connect(function()
+    local fadeInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+    TweenService:Create(main, fadeInfo, {BackgroundTransparency = 1}):Play()
+    task.wait(0.21)
+    gui:Destroy()
+end)
+
 -- Drag the panel by its title area, keeping buttons and text fields clickable.
 do
     local dragging = false
@@ -432,9 +473,9 @@ do
     local dragStart
     local startPosition
 
-    titleLabel.Active = true
+    headerBar.Active = true
 
-    titleLabel.InputBegan:Connect(function(input)
+    headerBar.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
@@ -449,7 +490,7 @@ do
         end
     end)
 
-    titleLabel.InputChanged:Connect(function(input)
+    headerBar.InputChanged:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseMovement
             or input.UserInputType == Enum.UserInputType.Touch then
             dragInput = input
@@ -495,41 +536,23 @@ startupLogo.ImageTransparency = 1
 startupLogo.ZIndex = 34
 startupLogo.Parent = startup
 
-local startupTitle = Instance.new("TextLabel")
-startupTitle.Name = "StartupTitle"
-startupTitle.BackgroundTransparency = 1
-startupTitle.Size = UDim2.new(1, -24, 0, 30)
-startupTitle.Position = UDim2.new(0, 12, 0.5, 50)
-startupTitle.Text = "mutation hunter"
-startupTitle.TextColor3 = Color3.fromRGB(235, 195, 255)
-startupTitle.TextTransparency = 1
-startupTitle.TextSize = 16
-startupTitle.Font = Enum.Font.Nunito
-startupTitle.ZIndex = 34
-startupTitle.Parent = startup
-
-local startupSubtitle = Instance.new("TextLabel")
-startupSubtitle.Name = "StartupSubtitle"
-startupSubtitle.BackgroundTransparency = 1
-startupSubtitle.Size = UDim2.new(1, -24, 0, 24)
-startupSubtitle.Position = UDim2.new(0, 12, 0.5, -15)
-startupSubtitle.Text = "hunting system initializing"
-startupSubtitle.TextColor3 = Color3.fromRGB(202, 117, 255)
-startupSubtitle.TextTransparency = 1
-startupSubtitle.TextSize = 13
-startupSubtitle.Font = Enum.Font.Nunito
-startupSubtitle.ZIndex = 34
-startupSubtitle.Parent = startup
-
-local logoFrames = {
-    "rbxassetid://133308623800096",
-    "rbxassetid://121530061000983"
-}
+local betaLabel = Instance.new("TextLabel")
+betaLabel.Name = "BetaDeveloperMode"
+betaLabel.BackgroundTransparency = 1
+betaLabel.Size = UDim2.new(1, -24, 0, 26)
+betaLabel.Position = UDim2.new(0, 12, 0.5, 52)
+betaLabel.Text = "beta developer mode"
+betaLabel.TextColor3 = Color3.fromRGB(202, 117, 255)
+betaLabel.TextTransparency = 1
+betaLabel.TextSize = 13
+betaLabel.Font = Enum.Font.Nunito
+betaLabel.ZIndex = 34
+betaLabel.Parent = startup
 
 local function playStartup()
     capturePanelTransparency()
 
-    -- Hide the regular interface while the logo intro is shown.
+    -- Fade the normal interface out before showing the single-logo intro.
     for object, props in pairs(panelTransparency) do
         if object and object.Parent then
             local hidden = {}
@@ -545,34 +568,27 @@ local function playStartup()
     main.BackgroundTransparency = 1
     startup.Visible = true
     startup.BackgroundTransparency = 1
+    startupLogo.Image = "rbxassetid://124698025624674"
     startupLogo.ImageTransparency = 1
-    startupTitle.TextTransparency = 1
-    startupSubtitle.TextTransparency = 1
+    betaLabel.TextTransparency = 1
 
     local fadeIn = TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local fadeOut = TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+
     TweenService:Create(startup, fadeIn, {BackgroundTransparency = 0}):Play()
     TweenService:Create(startupLogo, fadeIn, {ImageTransparency = 0}):Play()
+    task.wait(2.2)
 
-    -- Alternate the two logo frames, like the supplied reference GUI.
-    local elapsed = 0
-    local frameIndex = 1
-    while elapsed < 2.2 do
-        startupLogo.Image = logoFrames[frameIndex]
-        frameIndex = frameIndex == 1 and 2 or 1
-        task.wait(0.4)
-        elapsed += 0.4
-    end
-
-    local fadeOut = TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
     TweenService:Create(startupLogo, fadeOut, {ImageTransparency = 1}):Play()
     task.wait(0.4)
 
-    TweenService:Create(startupTitle, fadeIn, {TextTransparency = 0}):Play()
-    task.wait(0.15)
-    TweenService:Create(startupSubtitle, fadeIn, {TextTransparency = 0.35}):Play()
+    TweenService:Create(betaLabel, fadeIn, {TextTransparency = 0.35}):Play()
     task.wait(1.5)
 
-    -- Reveal the window and its controls with a soft fade.
+    TweenService:Create(betaLabel, fadeOut, {TextTransparency = 1}):Play()
+    TweenService:Create(startup, fadeOut, {BackgroundTransparency = 1}):Play()
+    task.wait(0.42)
+
     startup.Visible = false
     main.BackgroundTransparency = 1
     tweenPanelVisible(true, 0.5)
