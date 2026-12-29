@@ -1,5 +1,5 @@
 -- AUTOMATIC FOOD & WATER MANAGER
--- Standalone execution
+-- Food source tracking and water enforcement
 
 local Players = game:GetService("Players")
 local Player = Players.LocalPlayer
@@ -10,44 +10,140 @@ local LakesFolder = Interactions:WaitForChild("Lakes")
 
 local FOOD_DISTANCE = 5
 local WATER_VALUE = 200
-local WATER_CHECK_INTERVAL = 0.1
+local WATER_CHECK_INTERVAL = 0.5
 
 local ConnectedEvents = {}
+
 local WaterEnabled = false
+local CurrentCarcass = nil
+local CurrentChunk = nil
+
+local CarcassPositioned = false
+
+-- EVENT HELPERS
+
+local function FireEvent(Name, ...)
+    for _, Object in ipairs(game:GetDescendants()) do
+        if Object:IsA("BindableEvent")
+            and Object.Name == Name then
+            Object:Fire(...)
+        end
+    end
+end
 
 -- FOOD SYSTEM
 
-local function BringCarcass()
-    local Character = Player.Character
-    if not Character then return end
-
-    local Root = Character:FindFirstChild("HumanoidRootPart")
-    if not Root then return end
-
+local function FindCarcass()
     for _, Object in ipairs(FoodFolder:GetChildren()) do
-        if Object:IsA("Model") and Object.Name == "Carcass" then
-            local TargetPosition =
-                Root.Position + Root.CFrame.LookVector * FOOD_DISTANCE
-
-            Object:PivotTo(
-                CFrame.lookAt(
-                    TargetPosition,
-                    TargetPosition + Root.CFrame.LookVector
-                )
-            )
-
-            print("[FoodChange] One carcass brought!")
-            return
+        if Object:IsA("Model")
+            and Object.Name == "Carcass" then
+            return Object
         end
     end
+end
 
-    warn("[FoodChange] No carcass found!")
+local function FindChunk()
+    for _, Object in ipairs(FoodFolder:GetChildren()) do
+        if Object:IsA("Model")
+            and Object.Name == "Chunk"
+            and Object ~= CurrentChunk then
+            return Object
+        end
+    end
+end
+
+local function PositionCarcass(Carcass)
+    local Character = Player.Character
+    if not Character then return false end
+
+    local Root = Character:FindFirstChild("HumanoidRootPart")
+    if not Root then return false end
+
+    local TargetPosition =
+        Root.Position + Root.CFrame.LookVector * FOOD_DISTANCE
+
+    Carcass:PivotTo(
+        CFrame.lookAt(
+            TargetPosition,
+            TargetPosition + Root.CFrame.LookVector
+        )
+    )
+
+    CurrentCarcass = Carcass
+    CarcassPositioned = true
+
+    print("[Food] Carcass positioned once.")
+
+    return true
+end
+
+local function GetFoodSource()
+    if CurrentCarcass and CurrentCarcass.Parent then
+        return CurrentCarcass
+    end
+
+    CurrentCarcass = FindCarcass()
+    CarcassPositioned = false
+
+    if not CurrentCarcass then
+        warn("[Food] No carcass available!")
+        return nil
+    end
+
+    return CurrentCarcass
+end
+
+local function PrepareFood()
+    -- Reuse an existing chunk first.
+    local ExistingChunk = FindChunk()
+
+    if ExistingChunk then
+        CurrentChunk = ExistingChunk
+        print("[Food] Existing Chunk found.")
+        return ExistingChunk
+    end
+
+    -- Otherwise locate a carcass.
+    local Carcass = GetFoodSource()
+
+    if not Carcass then
+        return nil
+    end
+
+    -- Only position the carcass once.
+    if not CarcassPositioned then
+        PositionCarcass(Carcass)
+    end
+
+    print("[Food] Ready to extract a Chunk.")
+
+    -- The game's G interaction must create the Chunk.
+    -- This function intentionally does not fabricate one.
+
+    return Carcass
+end
+
+local function MonitorChunk()
+    if CurrentChunk and not CurrentChunk.Parent then
+        CurrentChunk = nil
+        print("[Food] Current Chunk removed.")
+
+        local ExistingChunk = FindChunk()
+
+        if ExistingChunk then
+            CurrentChunk = ExistingChunk
+            print("[Food] Switched to another Chunk.")
+        else
+            PrepareFood()
+        end
+    end
 end
 
 -- WATER SYSTEM
 
 local function UpdateLake(Lake)
-    if not Lake:IsA("Model") or Lake.Name ~= "Lake" then
+    if not Lake:IsA("Model")
+        or Lake.Name ~= "Lake" then
         return
     end
 
@@ -57,7 +153,8 @@ end
 
 local function UpdateAllLakes()
     for _, Object in ipairs(LakesFolder:GetDescendants()) do
-        if Object:IsA("Model") and Object.Name == "Lake" then
+        if Object:IsA("Model")
+            and Object.Name == "Lake" then
             UpdateLake(Object)
         end
     end
@@ -65,20 +162,50 @@ end
 
 local function OnWaterChange()
     WaterEnabled = true
-    print("[WaterChange] Persistent water enforcement enabled!")
+
+    print("[Water] Persistent water enforcement enabled!")
+
     UpdateAllLakes()
 end
+
+-- MONITORING
 
 task.spawn(function()
     while true do
         if WaterEnabled then
             UpdateAllLakes()
         end
+
+        MonitorChunk()
+
         task.wait(WATER_CHECK_INTERVAL)
     end
 end)
 
--- NEW LAKES
+-- NEW OBJECTS
+
+FoodFolder.ChildAdded:Connect(function(Object)
+    if Object:IsA("Model") and Object.Name == "Chunk" then
+        if not CurrentChunk or not CurrentChunk.Parent then
+            CurrentChunk = Object
+            print("[Food] New Chunk detected.")
+        else
+            Object:Destroy()
+            print("[Food] Extra Chunk removed.")
+        end
+    end
+end)
+
+FoodFolder.ChildRemoved:Connect(function(Object)
+    if Object == CurrentChunk then
+        CurrentChunk = nil
+    end
+
+    if Object == CurrentCarcass then
+        CurrentCarcass = nil
+        CarcassPositioned = false
+    end
+end)
 
 LakesFolder.DescendantAdded:Connect(function(Object)
     if WaterEnabled
@@ -91,21 +218,29 @@ end)
 -- EVENT CONNECTIONS
 
 local function ConnectEvent(Object)
-    if not Object:IsA("BindableEvent") then return end
+    if not Object:IsA("BindableEvent") then
+        return
+    end
 
     if Object.Name ~= "FoodChange"
         and Object.Name ~= "WaterChange" then
         return
     end
 
-    if ConnectedEvents[Object] then return end
+    if ConnectedEvents[Object] then
+        return
+    end
+
     ConnectedEvents[Object] = true
 
     if Object.Name == "FoodChange" then
-        Object.Event:Connect(BringCarcass)
+        Object.Event:Connect(PrepareFood)
+
         print("[System] Connected to FoodChange!")
-    else
+
+    elseif Object.Name == "WaterChange" then
         Object.Event:Connect(OnWaterChange)
+
         print("[System] Connected to WaterChange!")
     end
 end
@@ -118,5 +253,7 @@ game.DescendantAdded:Connect(ConnectEvent)
 
 print("--------------------------------")
 print("[System] Food & Water Manager loaded!")
-print("[System] Waiting for BindableEvents...")
+print("[System] Carcass tracking enabled!")
+print("[System] Chunk tracking enabled!")
+print("[System] Water enforcement ready!")
 print("--------------------------------")
